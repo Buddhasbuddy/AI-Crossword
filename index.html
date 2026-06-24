@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Terms Interactive Crossword</title>
+<style>
+    :root {
+        --cell: min(2.75vw, 30px);
+        --purple: #512d6d;
+        --good: #dff3e4;
+        --bad: #ffe1e1;
+        --focus: #fff3bf;
+    }
+    * {
+        box-sizing: border-box;
+    }
+    body {
+        font-family: Arial, Helvetica, sans-serif;
+        margin: 0;
+        background: #f5f5f7;
+        color: #222;
+    }
+    header {
+        background: var(--purple);
+        color: white;
+        padding: 16px 22px;
+        text-align: center;
+    }
+    header h1 {
+        margin: 0 0 8px;
+        font-size: 1.8rem;
+    }
+    header p {
+        margin: 0;
+        opacity: .95;
+    }
+    main {
+        max-width: 1640px;
+        margin: 18px auto;
+        padding: 0 14px 24px;
+        display: grid;
+        grid-template-columns: minmax(690px, 1.08fr) minmax(560px, 0.92fr);
+        gap: 22px;
+        align-items: start;
+    }
+    .panel {
+        background: white;
+        border-radius: 14px;
+        box-shadow: 0 2px 12px rgba(0,0,0,.08);
+        padding: 16px;
+    }
+    .crossword {
+        display: grid;
+        grid-template-columns: repeat(25, var(--cell));
+        grid-auto-rows: var(--cell);
+        gap: 2px;
+        justify-content: center;
+        overflow-x: visible;
+        padding: 6px;
+    }
+    .cell {
+        width: var(--cell);
+        height: var(--cell);
+        position: relative;
+    }
+    .black {
+        background: transparent;
+    }
+    .white {
+        background: white;
+        border: 1px solid #bbb;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    .word-highlight {
+        background: #fff3bf !important;
+        outline: 2px solid #f0b400;
+    }
+    .active-clue {
+        background: #fff3bf;
+        border-radius: 8px;
+        padding: 5px 7px;
+    }
+    .white input {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        text-align: center;
+        text-transform: uppercase;
+        font-weight: 700;
+        font-size: calc(var(--cell) * .50);
+        background: transparent;
+        outline: none;
+        padding: 0;
+    }
+    .white:focus-within {
+        background: var(--focus);
+        outline: 2px solid #f0b400;
+    }
+    .num {
+        position: absolute;
+        top: 1px;
+        left: 3px;
+        font-size: calc(var(--cell) * .28);
+        color: #555;
+        line-height: 1;
+        font-weight: 700;
+        pointer-events: none;
+    }
+    .correct { background: var(--good); }
+    .incorrect { background: var(--bad); }
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+        justify-content: center;
+    }
+    button {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--purple);
+        color: white;
+    }
+    button.secondary {
+        background: #555;
+    }
+    button.light {
+        background: #e8e8ef;
+        color: #222;
+    }
+    .status {
+        margin-top: 12px;
+        text-align: center;
+        font-weight: 700;
+        min-height: 24px;
+    }
+    h2 {
+        margin-top: 0;
+        color: var(--purple);
+    }
+    .clue-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        align-items: start;
+    }
+    ol {
+        padding-left: 24px;
+        margin-top: 8px;
+    }
+    li {
+        margin-bottom: 6px;
+        line-height: 1.22;
+        font-size: 0.95rem;
+    }
+    .answer {
+        display: none;
+        font-weight: 700;
+        color: var(--purple);
+    }
+    .show-answers .answer {
+        display: inline;
+    }
+    .directions {
+        font-size: .95rem;
+        color: #444;
+        margin-bottom: 16px;
+    }
+    .legend {
+        font-size: .9rem;
+        color: #444;
+        text-align: center;
+        margin-top: 8px;
+    }
+    @media (max-width: 1280px) {
+        main {
+            grid-template-columns: 1fr;
+        }
+        :root { --cell: min(4.2vw, 30px); }
+    }
+    @media (max-width: 700px) {
+        .clue-columns {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+</head>
+<body>
+<header>
+    <h1>AI Terms Interactive Crossword</h1>
+    <p>Type one letter or number per square.</p>
+</header>
+<main>
+    <section class="panel">
+        <div id="crossword" class="crossword" aria-label="Interactive crossword grid"></div>
+        <div class="legend">Click a clue to highlight its answer. Click a numbered square to toggle across/down when both start there.</div>
+        <div class="controls">
+            <button onclick="checkPuzzle()">Check puzzle</button>
+            <button class="secondary" onclick="revealPuzzle()">Reveal answers</button>
+            <button class="light" onclick="resetPuzzle()">Reset</button>
+        </div>
+        <div id="status" class="status" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="cluePanel">
+        <h2>Clues</h2>
+        <p class="directions">Click a clue to highlight it and its answer path.</p>
+        <div class="clue-columns">
+            <div>
+                <h3>Across</h3>
+                <ol id="across"></ol>
+            </div>
+            <div>
+                <h3>Down</h3>
+                <ol id="down"></ol>
+            </div>
+        </div>
+    </section>
+</main>
+<script>
+const grid = [["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "", "", "", "", "D", "", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "S", "O", "U", "R", "C", "E", "S", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "", "", "", "", "I", "", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "", "", "", "", "D", "A", "T", "A", "P", "R", "O", "T", "E", "C", "T", "I", "O", "N", ""], ["", "", "", "", "", "", "", "", "", "", "E", "", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "", "", "", "", "N", "", "", "", "", "", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "P", "R", "O", "M", "P", "T", "", "", "", "", "", "", "", "B", "", "", "", "", "", ""], ["", "", "", "", "G", "", "E", "", "3", "", "I", "", "", "O", "", "C", "O", "P", "I", "L", "O", "T", "", "", ""], ["", "", "", "", "R", "", "S", "", "6", "", "F", "", "", "U", "", "O", "", "", "A", "", "", "", "", "", ""], ["", "", "R", "", "O", "", "P", "", "5", "", "I", "", "", "T", "", "N", "", "", "S", "", "", "", "", "", ""], ["", "", "E", "", "U", "", "O", "", "", "", "C", "", "", "P", "", "F", "", "", "", "", "", "", "", "", ""], ["", "", "V", "", "N", "", "N", "", "", "H", "A", "L", "L", "U", "C", "I", "N", "A", "T", "I", "O", "N", "", "", ""], ["", "", "I", "", "D", "", "S", "", "", "", "T", "", "", "T", "", "D", "", "", "", "", "", "", "", "", ""], ["", "V", "E", "R", "I", "F", "I", "C", "A", "T", "I", "O", "N", "", "", "E", "", "", "", "", "", "", "", "", ""], ["", "", "W", "", "N", "", "B", "", "", "", "O", "", "", "", "", "N", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "G", "", "L", "", "G", "E", "N", "A", "I", "", "", "T", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "E", "", "", "", "", "", "", "", "", "I", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "A", "", "", "", "", "", "", "", "", "A", "", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "I", "", "", "", "", "", "", "", "L", "L", "M", "", "", "", "", "", "", "", ""], ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]];
+const numbers = {"1,10": 1, "2,5": 2, "4,10": 3, "7,5": 4, "7,6": 5, "7,8": 6, "7,18": 7, "8,4": 8, "8,13": 9, "8,15": 10, "10,2": 11, "12,9": 12, "14,1": 13, "16,8": 14, "19,14": 15};
+const words = [{"display": "Prompt", "answer": "PROMPT", "clue": "Instruction given to an AI tool.", "row": 7, "col": 5, "dir": "across", "num": 4, "cells": [[7, 5], [7, 6], [7, 7], [7, 8], [7, 9], [7, 10]]}, {"display": "Microsoft 365", "answer": "M365", "clue": "Abbreviation for Microsoft Word, Outlook, Teams, Excel, PowerPoint, OneDrive, and SharePoint suite.", "row": 7, "col": 8, "dir": "down", "num": 6, "cells": [[7, 8], [8, 8], [9, 8], [10, 8]]}, {"display": "De-identification", "answer": "DEIDENTIFICATION", "clue": "Removing identifying details.", "row": 1, "col": 10, "dir": "down", "num": 1, "cells": [[1, 10], [2, 10], [3, 10], [4, 10], [5, 10], [6, 10], [7, 10], [8, 10], [9, 10], [10, 10], [11, 10], [12, 10], [13, 10], [14, 10], [15, 10], [16, 10]]}, {"display": "Data protection", "answer": "DATAPROTECTION", "clue": "Safeguards for private or organizational information.", "row": 4, "col": 10, "dir": "across", "num": 3, "cells": [[4, 10], [4, 11], [4, 12], [4, 13], [4, 14], [4, 15], [4, 16], [4, 17], [4, 18], [4, 19], [4, 20], [4, 21], [4, 22], [4, 23]]}, {"display": "Hallucination", "answer": "HALLUCINATION", "clue": "Confident but incorrect AI response.", "row": 12, "col": 9, "dir": "across", "num": 12, "cells": [[12, 9], [12, 10], [12, 11], [12, 12], [12, 13], [12, 14], [12, 15], [12, 16], [12, 17], [12, 18], [12, 19], [12, 20], [12, 21]]}, {"display": "Responsible AI", "answer": "RESPONSIBLEAI", "clue": "Careful, ethical, secure AI use.", "row": 7, "col": 6, "dir": "down", "num": 5, "cells": [[7, 6], [8, 6], [9, 6], [10, 6], [11, 6], [12, 6], [13, 6], [14, 6], [15, 6], [16, 6], [17, 6], [18, 6], [19, 6]]}, {"display": "Confidential information", "answer": "CONFIDENTIAL", "clue": "Private or protected information.", "row": 8, "col": 15, "dir": "down", "num": 10, "cells": [[8, 15], [9, 15], [10, 15], [11, 15], [12, 15], [13, 15], [14, 15], [15, 15], [16, 15], [17, 15], [18, 15], [19, 15]]}, {"display": "Verification", "answer": "VERIFICATION", "clue": "Checking AI output against reliable sources.", "row": 14, "col": 1, "dir": "across", "num": 13, "cells": [[14, 1], [14, 2], [14, 3], [14, 4], [14, 5], [14, 6], [14, 7], [14, 8], [14, 9], [14, 10], [14, 11], [14, 12]]}, {"display": "Grounding", "answer": "GROUNDING", "clue": "Using approved sources to guide AI responses.", "row": 8, "col": 4, "dir": "down", "num": 8, "cells": [[8, 4], [9, 4], [10, 4], [11, 4], [12, 4], [13, 4], [14, 4], [15, 4], [16, 4]]}, {"display": "Copilot", "answer": "COPILOT", "clue": "Microsoft\u2019s AI assistant.", "row": 8, "col": 15, "dir": "across", "num": 10, "cells": [[8, 15], [8, 16], [8, 17], [8, 18], [8, 19], [8, 20], [8, 21]]}, {"display": "Source material", "answer": "SOURCES", "clue": "Approved material AI should use.", "row": 2, "col": 5, "dir": "across", "num": 2, "cells": [[2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [2, 10], [2, 11]]}, {"display": "Output", "answer": "OUTPUT", "clue": "AI-generated response.", "row": 8, "col": 13, "dir": "down", "num": 9, "cells": [[8, 13], [9, 13], [10, 13], [11, 13], [12, 13], [13, 13]]}, {"display": "Human review", "answer": "REVIEW", "clue": "Human check before using AI output.", "row": 10, "col": 2, "dir": "down", "num": 11, "cells": [[10, 2], [11, 2], [12, 2], [13, 2], [14, 2], [15, 2]]}, {"display": "Generative AI", "answer": "GENAI", "clue": "Common abbreviation for AI that creates new content.", "row": 16, "col": 8, "dir": "across", "num": 14, "cells": [[16, 8], [16, 9], [16, 10], [16, 11], [16, 12]]}, {"display": "Bias", "answer": "BIAS", "clue": "Unfair or one-sided AI output.", "row": 7, "col": 18, "dir": "down", "num": 7, "cells": [[7, 18], [8, 18], [9, 18], [10, 18]]}, {"display": "Large language model", "answer": "LLM", "clue": "Abbreviation for the text-generating AI behind ChatGPT and Copilot.", "row": 19, "col": 14, "dir": "across", "num": 15, "cells": [[19, 14], [19, 15], [19, 16]]}];
+words.forEach((w, index) => {
+    w.uid = `${w.num}-${w.dir}-${index}`;
+});
+const crossword = document.getElementById('crossword');
+const across = document.getElementById('across');
+const down = document.getElementById('down');
+let activeDirection = 'across';
+let activeWordUid = null;
+
+function cellId(r, c) { return `cell-${r}-${c}`; }
+function inputId(r, c) { return `input-${r}-${c}`; }
+
+function buildGrid() {
+    crossword.innerHTML = '';
+    for (let r = 0; r < grid.length; r++) {
+        for (let c = 0; c < grid[r].length; c++) {
+            const wrap = document.createElement('div');
+            wrap.className = grid[r][c] ? 'cell white' : 'cell black';
+            wrap.id = cellId(r, c);
+            if (grid[r][c]) {
+                wrap.addEventListener('click', () => handleCellClick(r, c));
+                if (numbers[`${r},${c}`]) {
+                    const n = document.createElement('span');
+                    n.className = 'num';
+                    n.textContent = numbers[`${r},${c}`];
+                    wrap.appendChild(n);
+                }
+                const input = document.createElement('input');
+                input.maxLength = 1;
+                input.setAttribute('aria-label', `Row ${r+1} column ${c+1}`);
+                input.id = inputId(r, c);
+                input.dataset.answer = grid[r][c];
+                input.dataset.row = r;
+                input.dataset.col = c;
+                input.addEventListener('focus', () => setActiveWordFromCell(r, c));
+                input.addEventListener('input', handleInput);
+                input.addEventListener('keydown', handleKeys);
+                wrap.appendChild(input);
+            }
+            crossword.appendChild(wrap);
+        }
+    }
+}
+
+function buildClues() {
+    across.innerHTML = '';
+    down.innerHTML = '';
+    words.slice().sort((a,b) => a.num - b.num || a.dir.localeCompare(b.dir)).forEach(w => {
+        const li = document.createElement('li');
+        li.value = w.num;
+        li.id = `clue-${w.uid}`;
+        li.tabIndex = 0;
+        li.style.cursor = 'pointer';
+        li.innerHTML = `${w.clue} <span class="answer">(${w.display}: ${w.answer})</span>`;
+        li.addEventListener('click', () => highlightWord(w.uid));
+        li.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                highlightWord(w.uid);
+            }
+        });
+        if (w.dir === 'across') across.appendChild(li);
+        else down.appendChild(li);
+    });
+}
+
+function wordsForCell(r, c) {
+    return words.filter(w => w.cells.some(([rr, cc]) => rr === r && cc === c));
+}
+
+function handleCellClick(r, c) {
+    const matching = wordsForCell(r, c);
+    if (!matching.length) return;
+
+    const isNumbered = Boolean(numbers[`${r},${c}`]);
+    let target;
+
+    if (isNumbered && matching.length > 1) {
+        const currentIndex = matching.findIndex(w => w.uid === activeWordUid);
+        target = matching[(currentIndex + 1 + matching.length) % matching.length];
+    } else {
+        target = matching.find(w => w.dir === activeDirection) || matching[0];
+    }
+
+    highlightWord(target.uid);
+    document.getElementById(inputId(r, c)).focus();
+}
+
+function handleInput(e) {
+    e.target.value = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(-1);
+    e.target.parentElement.classList.remove('correct', 'incorrect');
+    if (e.target.value) moveNext(parseInt(e.target.dataset.row), parseInt(e.target.dataset.col));
+}
+
+function handleKeys(e) {
+    const r = parseInt(e.target.dataset.row), c = parseInt(e.target.dataset.col);
+    const keys = {ArrowRight:[0,1], ArrowLeft:[0,-1], ArrowDown:[1,0], ArrowUp:[-1,0]};
+
+    if (/^[a-zA-Z0-9]$/.test(e.key) && e.target.value) {
+        e.preventDefault();
+        fillNextBlank(r, c, e.key.toUpperCase());
+        return;
+    }
+
+    if (keys[e.key]) {
+        e.preventDefault();
+        const [dr, dc] = keys[e.key];
+        focusNearest(r + dr, c + dc, dr, dc);
+    } else if (e.key === 'Backspace' && !e.target.value) {
+        if (activeDirection === 'down') focusNearest(r - 1, c, -1, 0);
+        else focusNearest(r, c - 1, 0, -1);
+    }
+}
+
+function fillNextBlank(r, c, value) {
+    const dr = activeDirection === 'down' ? 1 : 0;
+    const dc = activeDirection === 'across' ? 1 : 0;
+    let nr = r + dr;
+    let nc = c + dc;
+
+    while (nr >= 0 && nc >= 0 && nr < grid.length && nc < grid[0].length) {
+        const next = document.getElementById(inputId(nr, nc));
+        if (next) {
+            if (!next.value) {
+                next.value = value;
+                next.parentElement.classList.remove('correct', 'incorrect');
+                moveNext(nr, nc);
+                return;
+            }
+        } else {
+            return;
+        }
+        nr += dr;
+        nc += dc;
+    }
+}
+
+function focusNearest(r, c, dr, dc) {
+    while (r >= 0 && c >= 0 && r < grid.length && c < grid[0].length) {
+        const input = document.getElementById(inputId(r, c));
+        if (input) { input.focus(); return; }
+        r += dr; c += dc;
+    }
+}
+
+function moveNext(r, c) {
+    if (activeDirection === 'down') {
+        focusNearest(r + 1, c, 1, 0);
+    } else {
+        focusNearest(r, c + 1, 0, 1);
+    }
+}
+
+function setActiveWordFromCell(r, c) {
+    const matching = wordsForCell(r, c);
+    if (!matching.length) return;
+    if (activeWordUid && matching.some(w => w.uid === activeWordUid)) return;
+    const preferred = matching.find(w => w.dir === activeDirection) || matching[0];
+    highlightWord(preferred.uid);
+}
+
+function clearHighlights() {
+    document.querySelectorAll('.white').forEach(el => {
+        el.classList.remove('word-highlight');
+        el.style.outline = '';
+        el.style.backgroundColor = '';
+    });
+    document.querySelectorAll('#across li, #down li').forEach(el => {
+        el.classList.remove('active-clue');
+    });
+}
+
+function highlightWord(uid) {
+    clearHighlights();
+    const w = words.find(x => x.uid === uid);
+    activeWordUid = w.uid;
+    activeDirection = w.dir;
+    w.cells.forEach(([r, c]) => {
+        const cell = document.getElementById(cellId(r, c));
+        cell.classList.add('word-highlight');
+    });
+    const clue = document.getElementById(`clue-${w.uid}`);
+    if (clue) clue.classList.add('active-clue');
+    const first = w.cells[0];
+    document.getElementById(inputId(first[0], first[1])).focus();
+}
+
+function checkPuzzle() {
+    let total = 0, right = 0, empty = 0;
+    document.querySelectorAll('input').forEach(input => {
+        total++;
+        const parent = input.parentElement;
+        parent.classList.remove('correct', 'incorrect');
+        if (!input.value) { empty++; return; }
+        if (input.value === input.dataset.answer) {
+            right++;
+            parent.classList.add('correct');
+        } else {
+            parent.classList.add('incorrect');
+        }
+    });
+    const status = document.getElementById('status');
+    if (right === total) status.textContent = 'Excellent — the puzzle is complete!';
+    else status.textContent = `${right} of ${total} letters correct. ${empty} blank square(s) remaining.`;
+}
+
+function revealPuzzle() {
+    document.querySelectorAll('input').forEach(input => {
+        input.value = input.dataset.answer;
+        input.parentElement.classList.remove('incorrect');
+        input.parentElement.classList.add('correct');
+    });
+    document.getElementById('cluePanel').classList.add('show-answers');
+    document.getElementById('status').textContent = 'Answers revealed.';
+}
+
+function resetPuzzle() {
+    document.querySelectorAll('input').forEach(input => {
+        input.value = '';
+        input.parentElement.classList.remove('correct', 'incorrect');
+    });
+    document.getElementById('cluePanel').classList.remove('show-answers');
+    document.getElementById('status').textContent = '';
+    clearHighlights();
+    activeWordUid = null;
+}
+
+buildGrid();
+buildClues();
+</script>
+</body>
+</html>
