@@ -328,7 +328,6 @@
 
 </main>
 
-
 <script>
 
 /* =========================================================
@@ -387,7 +386,6 @@ const grid = [
    ========================================================= */
 
 const numbers = {
-
     "1,10": 1,
     "2,5": 2,
     "4,10": 3,
@@ -403,7 +401,6 @@ const numbers = {
     "14,1": 13,
     "16,8": 14,
     "19,14": 15
-
 };
 
 
@@ -653,12 +650,6 @@ function jumbleWord(answer) {
     return shuffled;
 }
 
-
-/*
-   Each scrambled answer is generated once when
-   the page loads.
-*/
-
 words.forEach(w => {
     w.jumble = jumbleWord(w.answer);
 });
@@ -709,14 +700,12 @@ function buildGrid() {
 
             wrap.id = cellId(r, c);
 
-
             if (grid[r][c]) {
 
                 wrap.addEventListener(
                     'click',
                     () => handleCellClick(r, c)
                 );
-
 
                 if (numbers[`${r},${c}`]) {
 
@@ -727,7 +716,6 @@ function buildGrid() {
 
                     wrap.appendChild(n);
                 }
-
 
                 const input = document.createElement('input');
 
@@ -793,9 +781,8 @@ function buildClues() {
             li.tabIndex = 0;
             li.style.cursor = 'pointer';
 
-
             /*
-               #6 and #15 intentionally do NOT receive
+               #6 and #15 do not show
                the scrambled Answer hint.
             */
 
@@ -807,7 +794,6 @@ function buildClues() {
                     </span>
                   `
                 : '';
-
 
             li.innerHTML = `
                 <span class="clue-text">
@@ -821,12 +807,10 @@ function buildClues() {
                 </span>
             `;
 
-
             li.addEventListener(
                 'click',
                 () => highlightWord(w.uid)
             );
-
 
             li.addEventListener(
                 'keydown',
@@ -836,22 +820,15 @@ function buildClues() {
                         e.key === 'Enter' ||
                         e.key === ' '
                     ) {
-
                         e.preventDefault();
-
                         highlightWord(w.uid);
                     }
-
                 }
             );
 
-
             if (w.dir === 'across') {
-
                 across.appendChild(li);
-
             } else {
-
                 down.appendChild(li);
             }
 
@@ -893,7 +870,6 @@ function handleCellClick(r, c) {
 
     let target;
 
-
     if (
         isNumbered &&
         matching.length > 1
@@ -919,7 +895,6 @@ function handleCellClick(r, c) {
 
     }
 
-
     highlightWord(target.uid);
 
     document
@@ -930,6 +905,7 @@ function handleCellClick(r, c) {
 
 /* =========================================================
    INPUT
+   Handles mobile keyboards / pasted input.
    ========================================================= */
 
 function handleInput(e) {
@@ -957,6 +933,10 @@ function handleInput(e) {
 
 /* =========================================================
    KEYBOARD
+
+   IMPORTANT:
+   If the current square already contains a letter,
+   typing a new letter REPLACES it.
    ========================================================= */
 
 function handleKeys(e) {
@@ -965,35 +945,48 @@ function handleKeys(e) {
     const c = parseInt(e.target.dataset.col);
 
     const keys = {
-        ArrowRight: [0,1],
-        ArrowLeft: [0,-1],
-        ArrowDown: [1,0],
-        ArrowUp: [-1,0]
+        ArrowRight: [0, 1],
+        ArrowLeft: [0, -1],
+        ArrowDown: [1, 0],
+        ArrowUp: [-1, 0]
     };
 
 
-    if (
-        /^[a-zA-Z0-9]$/.test(e.key) &&
-        e.target.value
-    ) {
+    /*
+       LETTER OR NUMBER
+
+       Always replace whatever is currently
+       in the selected square.
+    */
+
+    if (/^[a-zA-Z0-9]$/.test(e.key)) {
 
         e.preventDefault();
 
-        fillNextBlank(
-            r,
-            c,
-            e.key.toUpperCase()
+        e.target.value =
+            e.key.toUpperCase();
+
+        e.target.parentElement.classList.remove(
+            'correct',
+            'incorrect'
         );
+
+        moveNext(r, c);
 
         return;
     }
 
 
+    /*
+       ARROW KEYS
+    */
+
     if (keys[e.key]) {
 
         e.preventDefault();
 
-        const [dr, dc] = keys[e.key];
+        const [dr, dc] =
+            keys[e.key];
 
         focusNearest(
             r + dr,
@@ -1002,53 +995,82 @@ function handleKeys(e) {
             dc
         );
 
-    } else if (
-        e.key === 'Backspace' &&
-        !e.target.value
-    ) {
+        return;
+    }
 
-        if (activeDirection === 'down') {
 
-            focusNearest(
-                r - 1,
-                c,
-                -1,
-                0
+    /*
+       BACKSPACE
+
+       If current square has a letter:
+       erase the letter.
+
+       If current square is already empty:
+       move to previous square and erase
+       that square's letter.
+    */
+
+    if (e.key === 'Backspace') {
+
+        e.preventDefault();
+
+        if (e.target.value) {
+
+            e.target.value = '';
+
+            e.target.parentElement.classList.remove(
+                'correct',
+                'incorrect'
             );
 
         } else {
 
-            focusNearest(
-                r,
-                c - 1,
-                0,
-                -1
-            );
-
+            moveBackAndDelete(r, c);
         }
+
+        return;
+    }
+
+
+    /*
+       DELETE KEY
+
+       Delete current square without moving.
+    */
+
+    if (e.key === 'Delete') {
+
+        e.preventDefault();
+
+        e.target.value = '';
+
+        e.target.parentElement.classList.remove(
+            'correct',
+            'incorrect'
+        );
     }
 }
 
 
 /* =========================================================
-   FILL NEXT BLANK
+   MOVE BACK AND DELETE
    ========================================================= */
 
-function fillNextBlank(r, c, value) {
+function moveBackAndDelete(r, c) {
 
-    const dr =
-        activeDirection === 'down'
-        ? 1
-        : 0;
+    let dr;
+    let dc;
 
-    const dc =
-        activeDirection === 'across'
-        ? 1
-        : 0;
+    if (activeDirection === 'down') {
+        dr = -1;
+        dc = 0;
+    } else {
+        dr = 0;
+        dc = -1;
+    }
 
     let nr = r + dr;
     let nc = c + dc;
-
 
     while (
         nr >= 0 &&
@@ -1057,28 +1079,21 @@ function fillNextBlank(r, c, value) {
         nc < grid[0].length
     ) {
 
-        const next =
+        const previous =
             document.getElementById(
                 inputId(nr, nc)
             );
 
-        if (next) {
+        if (previous) {
 
-            if (!next.value) {
+            previous.focus();
 
-                next.value = value;
+            previous.value = '';
 
-                next.parentElement.classList.remove(
-                    'correct',
-                    'incorrect'
-                );
-
-                moveNext(nr, nc);
-
-                return;
-            }
-
-        } else {
+            previous.parentElement.classList.remove(
+                'correct',
+                'incorrect'
+            );
 
             return;
         }
@@ -1110,6 +1125,7 @@ function focusNearest(r, c, dr, dc) {
         if (input) {
 
             input.focus();
+
             return;
         }
 
@@ -1153,7 +1169,8 @@ function moveNext(r, c) {
 
 function setActiveWordFromCell(r, c) {
 
-    const matching = wordsForCell(r, c);
+    const matching =
+        wordsForCell(r, c);
 
     if (!matching.length) {
         return;
@@ -1193,7 +1210,6 @@ function clearHighlights() {
 
             el.style.outline = '';
             el.style.backgroundColor = '';
-
         });
 
     document
@@ -1205,7 +1221,6 @@ function clearHighlights() {
             el.classList.remove(
                 'active-clue'
             );
-
         });
 }
 
@@ -1244,10 +1259,8 @@ function highlightWord(uid) {
                     'word-highlight'
                 );
             }
-
         }
     );
-
 
     const clue =
         document.getElementById(
@@ -1260,7 +1273,6 @@ function highlightWord(uid) {
             'active-clue'
         );
     }
-
 
     const first = w.cells[0];
 
@@ -1322,9 +1334,7 @@ function checkPuzzle() {
                     'incorrect'
                 );
             }
-
         });
-
 
     const status =
         document.getElementById(
@@ -1341,7 +1351,6 @@ function checkPuzzle() {
         status.textContent =
             `${right} of ${total} letters correct. ` +
             `${empty} blank square(s) remaining.`;
-
     }
 }
 
@@ -1368,16 +1377,13 @@ function revealPuzzle() {
                 .classList.add(
                     'correct'
                 );
-
         });
-
 
     document
         .getElementById('cluePanel')
         .classList.add(
             'show-answers'
         );
-
 
     document
         .getElementById('status')
@@ -1403,9 +1409,7 @@ function resetPuzzle() {
                     'correct',
                     'incorrect'
                 );
-
         });
-
 
     document
         .getElementById('cluePanel')
@@ -1413,11 +1417,9 @@ function resetPuzzle() {
             'show-answers'
         );
 
-
     document
         .getElementById('status')
         .textContent = '';
-
 
     clearHighlights();
 
