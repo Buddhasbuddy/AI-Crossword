@@ -306,7 +306,7 @@
         <h2>Clues</h2>
 
         <p class="directions">
-            Each clue includes the answer with its letters mixed up.
+            Most clues include the answer with its letters mixed up.
             Click a clue to highlight its location in the puzzle.
         </p>
 
@@ -793,24 +793,40 @@ function buildClues() {
             li.tabIndex = 0;
             li.style.cursor = 'pointer';
 
+
+            /*
+               #6 and #15 intentionally do NOT receive
+               the scrambled Answer hint.
+            */
+
+            const scrambledHint =
+                ![6, 15].includes(w.num)
+                ? `
+                    <span class="jumble">
+                        Answer: ${w.jumble}
+                    </span>
+                  `
+                : '';
+
+
             li.innerHTML = `
                 <span class="clue-text">
                     ${w.clue}
                 </span>
 
-                <span class="jumble">
-                    Answer: ${w.jumble}
-                </span>
+                ${scrambledHint}
 
                 <span class="answer">
                     Correct answer: ${w.display}
                 </span>
             `;
 
+
             li.addEventListener(
                 'click',
                 () => highlightWord(w.uid)
             );
+
 
             li.addEventListener(
                 'keydown',
@@ -822,15 +838,20 @@ function buildClues() {
                     ) {
 
                         e.preventDefault();
+
                         highlightWord(w.uid);
                     }
 
                 }
             );
 
+
             if (w.dir === 'across') {
+
                 across.appendChild(li);
+
             } else {
+
                 down.appendChild(li);
             }
 
